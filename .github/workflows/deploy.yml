@@ -1,0 +1,50 @@
+name: Deploy airtel_mock
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:          # permet aussi de lancer un déploiement à la main depuis GitHub
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-airtel_mock
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, airtel_mock]
+    timeout-minutes: 15
+    steps:
+      - name: Deploy
+        env:
+          APP_DIR: /home/dfs/aina/airtel_mock/airtel_mock
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUNNER_TRACKING_ID: ""   # empêche le runner de tuer uvicorn (lancé en nohup) à la fin du job
+        run: |
+          set -e
+          cd "$APP_DIR"
+          OLD=$(git rev-parse HEAD)
+
+          # 1. Récupérer le code
+          git fetch "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" main
+          git reset --hard FETCH_HEAD
+          NEW=$(git rev-parse HEAD)
+          echo "Déploiement $OLD -> $NEW"
+          CHANGED=$(git diff --name-only "$OLD" "$NEW")
+
+          # 2. Dépendances (l'ancienne version tourne encore ; si ça échoue, on s'arrête ici)
+          if echo "$CHANGED" | grep -q "^requirements.txt$"; then
+            .venv/bin/pip install -r requirements.txt
+          fi
+
+          # 3. Arrêt, migrations, redémarrage
+          ./stop.sh
+          .venv/bin/alembic upgrade head
+          ./start.sh
+
+          # 4. Vérification
+          sleep 3
+          curl -fsS -o /dev/null http://localhost:8001/docs
+          echo "OK : airtel_mock répond sur le port 8001"
