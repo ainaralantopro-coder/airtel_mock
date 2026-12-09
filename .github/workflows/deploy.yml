@@ -28,7 +28,8 @@ jobs:
           OLD=$(git rev-parse HEAD)
 
           # 1. Récupérer le code
-          git fetch "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" main
+          # credential.helper vide : on n'utilise que le token de l'URL (évite Git Credential Manager)
+          git -c credential.helper= fetch "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" main
           git reset --hard FETCH_HEAD
           NEW=$(git rev-parse HEAD)
           echo "Déploiement $OLD -> $NEW"
